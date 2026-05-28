@@ -81,7 +81,7 @@ class ClassicalModelConfig:
     
     # Local Outlier Factor
     lof_params: Dict = field(default_factory=lambda: {
-        "n_neighbors": 20,
+        "n_neighbors": 200,
         "contamination": 0.1,
         "novelty": True,
         "n_jobs": -1

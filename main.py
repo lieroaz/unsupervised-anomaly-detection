@@ -13,7 +13,7 @@ from src.config import get_config, MODELS_DIR, METRICS_DIR
 from src.utils import set_seed, get_device, setup_logging
 from src.preprocessing import prepare_data_for_training, DataPreprocessor
 from src.datasets import split_train_val, create_dataloaders
-from src.metrics import calculate_metrics, calculate_early_detection_metric, print_metrics_report
+from src.metrics import calculate_metrics, calculate_early_detection_metric, print_metrics_report, find_optimal_threshold, predict_from_scores
 from src.classical import IsolationForestDetector, OneClassSVMDetector, LOFDetector
 from src.deep_learning import (
     create_lstm_autoencoder,
@@ -68,12 +68,18 @@ def train_classical_model(args, config, data):
     # Train
     model.fit(train_features_normal)
     
-    # Predict
-    test_predictions = model.predict(test_features)
+    # Calibrate the decision threshold on training window labels instead of
+    # relying on each estimator's default contamination/nu cut-off.
+    train_scores = model.score_samples(train_features)
+    threshold, calibration_f1 = find_optimal_threshold(train_labels, train_scores, metric='f1')
     test_scores = model.score_samples(test_features)
+    test_predictions = predict_from_scores(test_scores, threshold)
     
     # Evaluate
     metrics = calculate_metrics(test_labels, test_predictions, test_scores)
+    metrics['threshold'] = threshold
+    metrics['calibration_f1'] = calibration_f1
+    metrics['predicted_anomaly_rate'] = float(np.mean(test_predictions))
     print_metrics_report(metrics, f"{args.model.upper()} Results")
     
     # Save model
@@ -164,24 +170,21 @@ def train_deep_learning_model(args, config, data, device):
     # Create anomaly detector
     detector = AnomalyDetector(model, config.inference, device, model_type)
     
-    # Compute training errors and fit threshold
-    # IMPORTANT: Threshold should be computed ONLY on NORMAL samples
+    # Calibrate the reconstruction-error threshold on all training window labels.
     from torch.utils.data import DataLoader
     from src.datasets import CMAPSSWindowDataset
     
-    # Filter only NORMAL training samples for threshold computation
-    normal_mask = train_labels == 0
-    normal_train_windows = train_windows[normal_mask]
-    normal_train_labels = train_labels[normal_mask]
-    normal_train_unit_ids = train_unit_ids[normal_mask]
+    train_dataset_for_threshold = CMAPSSWindowDataset(train_windows, train_labels, train_unit_ids)
+    train_loader_for_threshold = DataLoader(
+        train_dataset_for_threshold,
+        batch_size=model_config.batch_size,
+        shuffle=False
+    )
     
-    print(f"\nComputing threshold on {len(normal_train_windows)} NORMAL samples (out of {len(train_windows)} total)")
-    
-    normal_train_dataset = CMAPSSWindowDataset(normal_train_windows, normal_train_labels, normal_train_unit_ids)
-    normal_train_loader = DataLoader(normal_train_dataset, batch_size=model_config.batch_size, shuffle=False)
-    
-    train_errors, _ = detector.compute_reconstruction_errors(normal_train_loader)
-    detector.fit_threshold(train_errors)
+    train_errors, _ = detector.compute_reconstruction_errors(train_loader_for_threshold)
+    threshold, calibration_f1 = find_optimal_threshold(train_labels, train_errors, metric='f1')
+    detector.threshold = threshold
+    print(f"Threshold set to: {threshold:.6f} (calibration F1: {calibration_f1:.4f})")
     
     # Evaluate on test set
     test_dataset = CMAPSSWindowDataset(data['test_windows'], data['test_labels'], data['test_unit_ids'])
@@ -202,6 +205,9 @@ def train_deep_learning_model(args, config, data, device):
         data['test_unit_ids']
     )
     metrics.update(early_metrics)
+    metrics['threshold'] = threshold
+    metrics['calibration_f1'] = calibration_f1
+    metrics['predicted_anomaly_rate'] = float(np.mean(result['predictions']))
     
     print_metrics_report(metrics, f"{args.model.upper()} Results")
     

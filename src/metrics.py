@@ -59,6 +59,22 @@ def calculate_metrics(
     return metrics
 
 
+def predict_from_scores(
+    scores: np.ndarray,
+    threshold: float
+) -> np.ndarray:
+    """Convert anomaly scores to binary predictions.
+
+    Args:
+        scores: Anomaly scores where larger values are more anomalous.
+        threshold: Score threshold for anomaly predictions.
+
+    Returns:
+        Binary predictions (0: normal, 1: anomaly).
+    """
+    return (scores >= threshold).astype(int)
+
+
 def calculate_early_detection_metric(
     y_true: np.ndarray,
     y_pred: np.ndarray,
