@@ -6,7 +6,9 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 from typing import Tuple, Optional, List, Dict
+import warnings
 from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler
+from scipy.stats import kurtosis, skew
 import pickle
 
 from .config import DataConfig, DATA_DIR
@@ -350,15 +352,26 @@ class DataPreprocessor:
                 elif func == 'median':
                     features.extend(np.median(window, axis=0))
                 elif func == 'skew':
-                    from scipy.stats import skew
-                    features.extend(skew(window, axis=0))
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", RuntimeWarning)
+                        features.extend(skew(window, axis=0, nan_policy='omit'))
                 elif func == 'kurtosis':
-                    from scipy.stats import kurtosis
-                    features.extend(kurtosis(window, axis=0))
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", RuntimeWarning)
+                        features.extend(kurtosis(window, axis=0, nan_policy='omit'))
+                else:
+                    raise ValueError(f"Unknown aggregation function: {func}")
             
             aggregated.append(features)
         
-        return np.array(aggregated), labels
+        aggregated = np.nan_to_num(
+            np.array(aggregated, dtype=np.float32),
+            nan=0.0,
+            posinf=0.0,
+            neginf=0.0
+        )
+        
+        return aggregated, labels
 
 
 def prepare_data_for_training(
