@@ -1,0 +1,2 @@
+precision,recall,f1,true_positives,false_positives,true_negatives,false_negatives,specificity,accuracy,roc_auc,pr_auc,model,dataset
+0.2459016393442623,0.677710843373494,0.3608660785886127,225,690,9174,107,0.9300486618004866,0.9218320910160848,0.9289753295420122,0.5546843512806514,isolation_forest,FD001

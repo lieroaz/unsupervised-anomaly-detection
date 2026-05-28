@@ -1,0 +1,2 @@
+precision,recall,f1,true_positives,false_positives,true_negatives,false_negatives,specificity,accuracy,roc_auc,pr_auc,mean_early_detection,median_early_detection,detection_rate,model,dataset
+0.054814814814814816,0.33433734939759036,0.09418752651675859,111,1914,7950,221,0.8059610705596107,0.7906041584935268,0.6047963142106138,0.04244211535672142,105.52173913043478,102.0,0.23,lstm_ae,FD001
